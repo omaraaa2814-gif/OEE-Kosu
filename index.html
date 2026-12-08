@@ -285,7 +285,7 @@
             <thead>
               <tr class="bg-[#f6f8fa] dark:bg-[#0d1117]/60 border-b border-[#d0d7de] dark:border-[#30363d] text-[11px] font-semibold text-[#656d76] dark:text-[#8b949e] uppercase tracking-wider">
                 <th class="py-2.5 px-3 whitespace-nowrap">Horario</th>
-                <th class="py-2.5 px-2 text-center whitespace-nowrap">Min. Efec.</th>
+                <th class="py-2.5 px-2 text-center whitespace-nowrap">Min-H Efec.</th>
                 <th class="py-2.5 px-2 text-right whitespace-nowrap">Seg-H</th>
                 <th class="py-2.5 px-2 text-right whitespace-nowrap">Meta 100%</th>
                 <th class="py-2.5 px-3 text-center whitespace-nowrap">Piezas Buenas</th>
@@ -378,7 +378,7 @@
           <div>
             <label for="cfgOperadores" class="block text-xs font-semibold mb-1">Número de Operadores</label>
             <input id="cfgOperadores" type="number" step="1" min="1" value="1" class="w-full px-3 py-2 text-sm font-mono rounded-md bg-[#f6f8fa] dark:bg-[#0d1117] border border-[#d0d7de] dark:border-[#30363d] focus:outline-none focus:ring-2 focus:ring-[#0969da] dark:focus:ring-[#58a6ff]" />
-            <p class="text-[11px] text-[#656d76] dark:text-[#8b949e] mt-1">Solo multiplica los segundos-hombre; no modifica los minutos de descanso</p>
+            <p class="text-[11px] text-[#656d76] dark:text-[#8b949e] mt-1">Los operadores multiplican el tiempo disponible; el descanso capturado se resta una sola vez</p>
           </div>
 
           <div>
@@ -413,7 +413,7 @@
                   <th class="py-2 px-3">Bloque Horario</th>
                   <th class="py-2 px-3">Duración Total</th>
                   <th class="py-2 px-3">Descanso (min)</th>
-                  <th class="py-2 px-3">Minutos Efectivos</th>
+                  <th class="py-2 px-3">Minutos-hombre efectivos</th>
                 </tr>
               </thead>
               <tbody id="configTableBody" class="divide-y divide-[#d0d7de] dark:divide-[#21262d]"></tbody>
@@ -487,12 +487,18 @@
     let chartOeeInstance = null;
     let modalCallback = null;
 
+    function getEffectiveManMinutes(block, operators = config.operadores) {
+      const ops = Math.max(1, parseInt(operators, 10) || 1);
+      // El descanso capturado ya es el total combinado: se resta UNA sola vez.
+      return Math.max(0, (block.totalMin * ops) - block.breakMin);
+    }
+
     function createEmptyEntries() {
       return config.blocks.map(b => ({
         pieces: '',
         note: '',
         notes: [''],
-        effMin: b.totalMin - b.breakMin,
+        effMin: getEffectiveManMinutes(b),
       }));
     }
 
@@ -649,10 +655,10 @@
 
       const rows = config.blocks.map((block, idx) => {
         const entry = currentEntries[idx] || { pieces: '', note: '', notes: [''] };
-        // Los descansos son minutos del turno (no se multiplican por operadores).
-        // Los minutos efectivos se derivan automáticamente del bloque menos el descanso.
-        const effMin = Math.max(0, block.totalMin - block.breakMin);
-        const secMan = Math.round(effMin * 60 * operadores);
+        // Primero se acumulan los minutos de todos los operadores; el descanso total
+        // capturado se resta una sola vez. Después se convierte directamente a segundos-hombre.
+        const effMin = getEffectiveManMinutes(block, operadores);
+        const secMan = Math.round(effMin * 60);
         totalShiftBreakMin += block.breakMin;
 
         // Meta 100% en piezas reales
@@ -826,10 +832,10 @@
               type="number"
               step="0.5"
               min="0"
-              max="${block.totalMin}"
+              max="${block.totalMin * Math.max(1, parseInt(config.operadores, 10) || 1)}"
               data-idx="${idx}"
               readonly
-              aria-label="Minutos efectivos calculados automáticamente"
+              aria-label="Minutos-hombre efectivos calculados automáticamente"
               class="input-effmin w-16 px-1.5 py-1 text-center text-xs font-mono rounded bg-[#f6f8fa] dark:bg-[#0d1117] border border-[#d0d7de] dark:border-[#30363d] focus:outline-none focus:ring-1 focus:ring-[#0969da]"
             />
           </td>
@@ -865,7 +871,7 @@
         });
       });
 
-      // Los minutos efectivos son de solo lectura: se calculan desde duración - descanso.
+      // Los minutos-hombre efectivos son de solo lectura: (duración × operadores) − descanso total.
       tbody.querySelectorAll('[data-add-note]').forEach(button => {
         button.addEventListener('click', () => {
           const idx = parseInt(button.dataset.addNote, 10);
@@ -920,7 +926,8 @@
       });
       document.querySelectorAll('.input-effmin').forEach(el => {
         const idx = parseInt(el.dataset.idx, 10);
-        el.value = Math.max(0, config.blocks[idx].totalMin - config.blocks[idx].breakMin);
+        el.value = getEffectiveManMinutes(config.blocks[idx]);
+        el.max = config.blocks[idx].totalMin * Math.max(1, parseInt(config.operadores, 10) || 1);
       });
       config.blocks.forEach((_, idx) => renderNotesForRow(idx));
     }
@@ -1084,7 +1091,7 @@
       currentEntries = config.blocks.map((b, i) => {
         const saved = commit.entries[i] ? { ...commit.entries[i] } : { pieces: '' };
         if (!Array.isArray(saved.notes)) saved.notes = [saved.note || ''];
-        saved.effMin = b.totalMin - b.breakMin;
+        saved.effMin = getEffectiveManMinutes(b, commit.params.operadores);
         return saved;
       });
       syncInputsFromState();
@@ -1124,17 +1131,18 @@
           <td class="py-2.5 px-3 font-mono font-medium">${b.label}</td>
           <td class="py-2.5 px-3 font-mono text-[#656d76] dark:text-[#8b949e]">${b.totalMin} min</td>
           <td class="py-2 px-3">
-            <input type="number" min="0" max="${b.totalMin}" value="${b.breakMin}" data-cfg-idx="${idx}" class="cfg-break-input w-20 px-2 py-1 font-mono text-sm rounded-md bg-[#f6f8fa] dark:bg-[#0d1117] border border-[#d0d7de] dark:border-[#30363d]" />
+            <input type="number" min="0" max="${b.totalMin}" value="${b.breakMin}" max="${b.totalMin * Math.max(1, parseInt(config.operadores, 10) || 1)}" data-cfg-idx="${idx}" class="cfg-break-input w-20 px-2 py-1 font-mono text-sm rounded-md bg-[#f6f8fa] dark:bg-[#0d1117] border border-[#d0d7de] dark:border-[#30363d]" />
           </td>
-          <td class="py-2.5 px-3 font-mono" id="cfg-eff-${idx}">${b.totalMin - b.breakMin} min</td>
+          <td class="py-2.5 px-3 font-mono" id="cfg-eff-${idx}">${getEffectiveManMinutes(b)} min-h</td>
         </tr>
       `).join('');
 
       tbody.querySelectorAll('.cfg-break-input').forEach(inp => {
         inp.addEventListener('input', (e) => {
           const idx = parseInt(e.target.dataset.cfgIdx, 10);
-          const val = Math.min(config.blocks[idx].totalMin, Math.max(0, parseInt(e.target.value, 10) || 0));
-          document.getElementById(`cfg-eff-${idx}`).textContent = `${config.blocks[idx].totalMin - val} min`;
+          const maxBreak = config.blocks[idx].totalMin * Math.max(1, parseInt(config.operadores, 10) || 1);
+          const val = Math.min(maxBreak, Math.max(0, parseInt(e.target.value, 10) || 0));
+          document.getElementById(`cfg-eff-${idx}`).textContent = `${Math.max(0, maxBreak - val)} min-h`;
         });
       });
     }
@@ -1159,9 +1167,9 @@
       let capturedPiecesCalc = 0;
 
       const rows = config.blocks.map((block, idx) => {
-        const entry = (commit.entries && commit.entries[idx]) || { pieces: '', note: '', effMin: block.totalMin - block.breakMin };
-        const effMin = Math.max(0, block.totalMin - block.breakMin);
-        const secMan = Math.round(effMin * 60 * operadores);
+        const entry = (commit.entries && commit.entries[idx]) || { pieces: '', note: '', effMin: getEffectiveManMinutes(block, operadores) };
+        const effMin = getEffectiveManMinutes(block, operadores);
+        const secMan = Math.round(effMin * 60);
         totalShiftBreakMin += block.breakMin;
 
         const meta100Real = activeCoef !== null
@@ -1843,9 +1851,10 @@
       document.getElementById('btnSaveConfig').addEventListener('click', () => {
         document.querySelectorAll('.cfg-break-input').forEach(inp => {
           const idx = parseInt(inp.dataset.cfgIdx, 10);
-          const brk = Math.min(config.blocks[idx].totalMin, Math.max(0, parseInt(inp.value, 10) || 0));
+          const maxBreak = config.blocks[idx].totalMin * Math.max(1, parseInt(config.operadores, 10) || 1);
+          const brk = Math.min(maxBreak, Math.max(0, parseInt(inp.value, 10) || 0));
           config.blocks[idx].breakMin = brk;
-          currentEntries[idx].effMin = config.blocks[idx].totalMin - brk;
+          currentEntries[idx].effMin = getEffectiveManMinutes(config.blocks[idx]);
         });
         saveConfigToStorage();
         syncInputsFromState();

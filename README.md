@@ -3,9 +3,10 @@
 Aplicación web adaptable a iPhone para captura de producción por bloque horario.
 
 ## Cambios incluidos
-- Los minutos de descanso se descuentan una sola vez del bloque; no se multiplican por operadores.
-- Los minutos efectivos se calculan automáticamente: duración del bloque − descanso programado.
-- Los segundos-hombre se calculan como minutos efectivos × 60 × número de operadores.
+- El descanso capturado representa el total combinado entre todos los operadores; se resta una sola vez.
+- Minutos-hombre efectivos = (duración del bloque × número de operadores) − descanso capturado.
+- Segundos-hombre = minutos-hombre efectivos × 60; no se vuelve a multiplicar por operadores.
+- Ejemplo: bloque de 60 min, 2 operadores y 35 min de descanso total → 120 − 35 = 85 min-h → 5,100 segundos-hombre.
 - Meta OEE fija en 100%.
 - Botón **Agregar paro** para registrar varios paros independientes por bloque horario.
 - Campo **Nombre de línea** junto al Modelo / Número de Parte y guardado en historial y PDF.
