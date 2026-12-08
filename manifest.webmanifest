@@ -1,0 +1,11 @@
+{
+  "name": "OEE & KOSU Tracker",
+  "short_name": "OEE KOSU",
+  "description": "Registro de producción por hora, OEE y KOSU.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#161b22",
+  "orientation": "portrait",
+  "icons": []
+}
